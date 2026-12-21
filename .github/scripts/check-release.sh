@@ -54,7 +54,32 @@ if ! bash "$SCRIPTS/check-inheritance.sh" --publishable-version .; then
   exit 1
 fi
 
-if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+# PUBLISHED? THE QUESTION IS WHETHER THE RELEASE EXISTS, NOT THE TAG.
+#
+# `gh release create` creates the tag and THEN validates the body. If the body fails
+# —422, body is too long— the tag stays without a release, and asking about the tag
+# leaves the repository stuck: this check blocks the PR to main saying it's already
+# published, and the workflow doesn't retry either. Nobody can unstick it without
+# touching the tag by hand.
+#
+# THE CHECK HAS TWO STEPS, and the first one is what matters: **being able to ask is
+# not the same as the answer being no.** `gh release view` fails the same way when the
+# release doesn't exist as when there's no remote, no network or no permission —
+# taking that failure as "not published" opens the door exactly where this check is
+# the only defense.
+#
+# `gh release list` works as a probe: if it answers, we can ask about this repository
+# and `gh release view` is trustworthy. If not, fall back to the tag — conservative:
+# it blocks too much, never too little. In CI, where `gh` is available, it has the
+# last word.
+published=0
+if command -v gh >/dev/null 2>&1 && gh release list --limit 1 >/dev/null 2>&1; then
+  gh release view "v$version" >/dev/null 2>&1 && published=1
+elif git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+  published=1
+fi
+
+if [ "$published" -eq 1 ]; then
   echo "❌ The topmost version in the $CHANGELOG (v$version) is already published."
   echo "→ This merge would reach production without a version of its own: release.yml"
   echo "  would see v$version, consider it published and create no release."
@@ -65,7 +90,10 @@ fi
 # ── 2. Is there work left outside the version? ───────────────────────────────
 unreleased="$(awk '/^## \[Unreleased\]/ {f=1; next} /^## \[/ {f=0} f' "$CHANGELOG")"
 
-if printf '%s\n' "$unreleased" | grep -qE '^[-*] '; then
+# Herestring, not a pipe: with `set -o pipefail`, `printf | grep -q` fails when grep
+# exits on the first match and printf gets SIGPIPE. It happens with texts over ~64 KB,
+# and here the failure was OPEN: it let a large Unreleased with entries reach main.
+if grep -qE '^[-*] ' <<<"$unreleased"; then
   echo "❌ v$version is cut, but '## [Unreleased]' still has entries:"
   printf '%s\n' "$unreleased" | grep -E '^[-*] ' | sed -n '1,5s|^|   · |p'
   echo "→ That work would land on main outside any version. Include it in the cut"
