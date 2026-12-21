@@ -11,6 +11,31 @@ tooling, not its life (see `TEMPLATE-USAGE.md`).
 
 ## [Unreleased]
 
+## [2.3.2] - 2026-12-21
+
+### Fixed
+
+Five bugs that were fixed in the template this one split from, and were still here.
+All with tests, except the backup, tested by hand with fake commands.
+
+- **`git-guardrails.sh` could be bypassed with a `;` without spaces.** `git status;git
+commit` on `main` went through unblocked: shlex kept the `;` glued to the word. The
+  line is now split on `;` outside quotes.
+- **`check-release.sh` approved a PR to `main` with unversioned work** if
+  `## [Unreleased]` was over ~64 KB: `printf | grep -q` with `pipefail` gets SIGPIPE and
+  the condition turns false. Same pattern in `check-changelog.sh`. Now, herestrings.
+- **A release that failed halfway was never retried.** `gh release create` creates the
+  tag and then validates the notes (cap: 125,000 characters). With the tag in place,
+  `release.yml` and `check-release.sh` took the version as published. Now they ask
+  about the release, and long notes are trimmed with a link to the CHANGELOG.
+- **The test suite could write to the real repository** when pushing from a worktree
+  (git passes `GIT_DIR` to the pre-push), and failed with `tag.gpgsign` enabled in the
+  git config of whoever ran it. Git's variables are cleared and its own config is used.
+- **`backup-db.sh` uploaded dumps unencrypted**, although `SECURITY.md` promises
+  encrypted backups; it now encrypts them with `age` (new variable `AGE_RECIPIENT`).
+  Also, the cleanup deleted **one** old backup per night if `aws` read standard input,
+  and an empty dump was uploaded as if it were a backup.
+
 ## [2.3.1] - 2026-09-22
 
 ### Fixed
@@ -197,7 +222,9 @@ It is not reconstructed here: making it up would be worse than not having it.
 
 <!--
 Version comparison links:
-[Unreleased]: https://github.com/brayandiazc/project-starter-template-en-ai/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/brayandiazc/project-starter-template-en-ai/compare/v2.3.2...HEAD
+[2.3.2]: https://github.com/brayandiazc/project-starter-template-en-ai/compare/v2.3.1...v2.3.2
+[2.3.1]: https://github.com/brayandiazc/project-starter-template-en-ai/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/brayandiazc/project-starter-template-en-ai/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/brayandiazc/project-starter-template-en-ai/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/brayandiazc/project-starter-template-en-ai/compare/v2.0.0...v2.1.0
