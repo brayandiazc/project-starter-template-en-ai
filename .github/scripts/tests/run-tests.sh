@@ -6,6 +6,16 @@
 # Requires: git, perl, python3. Exits 1 if any test fails.
 set -u
 
+# ISOLATION: the suite creates fake repositories and commits, tags and pushes in them.
+# When pushing from a worktree, git passes GIT_DIR to the pre-push, and that variable
+# beats `cd` and `git -C`: all of that went to the REAL repository and its origin, and
+# could leave the project's main and develop on GitHub with a single file. It goes
+# before any other git call.
+# shellcheck disable=SC2046  # one variable per word, on purpose
+unset $(git rev-parse --local-env-vars)
+# And if something ever escaped again, it can't leave this machine.
+export GIT_ALLOW_PROTOCOL=file
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 GIT_HOOK="$REPO_ROOT/.claude/hooks/git-guardrails.sh"
 SECRET_HOOK="$REPO_ROOT/.claude/hooks/secret-guardrails.sh"
@@ -23,6 +33,29 @@ CHECK_HOOKS="$REPO_ROOT/.github/scripts/check-hooks-enabled.sh"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+
+# The git config of whoever runs the suite must not change the result. With
+# `tag.gpgsign = true`, a `git tag` asks for a message and fails: a false red locally
+# that never happens in CI. The WHOLE config is swapped for a known one, not option by
+# option. It goes through GIT_CONFIG_GLOBAL and not GIT_CONFIG_COUNT because the
+# pre-push clears git's local variables (`--local-env-vars`) and this one isn't among them.
+cat >"$TMP/gitconfig" <<'CFG'
+[user]
+	name = Suite
+	email = suite@example.invalid
+[init]
+	defaultBranch = main
+[advice]
+	detachedHead = false
+CFG
+export GIT_CONFIG_GLOBAL="$TMP/gitconfig" GIT_CONFIG_NOSYSTEM=1
+
+# Brake: a freshly created folder can't contain any repository. If git sees one, the
+# commands below would write to it.
+if real="$(git -C "$TMP" rev-parse --absolute-git-dir 2>/dev/null)"; then
+  echo "❌ The suite is not isolated: git sees $real from an empty folder. Nothing runs." >&2
+  exit 1
+fi
 
 pass=0
 fail=0
@@ -47,6 +80,42 @@ write_payload() { printf '{"tool_input":{"file_path":"%s"}}' "$1"; }
 git -C "$TMP" init -q -b main repo-main
 git -C "$TMP" init -q -b feat/x repo-feat
 git -C "$TMP" init -q -b develop repo-develop
+git -C "$TMP" init -q -b main startup
+git -C "$TMP/startup" commit -qm t --allow-empty
+
+# Used by the isolation test: by this point repositories have been created and written.
+[ -z "${SUITE_ONLY_STARTUP:-}" ] || exit 0
+
+# ── Isolation from the real repository ────────────────────────────────────────
+echo "isolation:"
+DECOY="$TMP/decoy"
+git init -q -b main "$DECOY"
+git -C "$DECOY" -c user.email=t@t -c user.name=t commit -qm real --allow-empty
+decoy_state() { git -C "$DECOY" for-each-ref; git -C "$DECOY" symbolic-ref HEAD; git -C "$DECOY" config --local --list; }
+before="$(decoy_state)"
+GIT_DIR="$DECOY/.git" SUITE_ONLY_STARTUP=1 bash "$REPO_ROOT/.github/scripts/tests/run-tests.sh" >/dev/null 2>&1
+check "with an inherited GIT_DIR, the suite starts" 0 $?
+[ "$before" = "$(decoy_state)" ]; check "and doesn't touch the repository it points to" 0 $?
+
+# The whole real case: a push from a worktree, with the real pre-push.
+if [ -f "$REPO_ROOT/.githooks/pre-push" ]; then
+  WT="$TMP/wt-repo"
+  git init -q --bare "$TMP/wt-remote.git"
+  git init -q -b main "$WT"
+  mkdir -p "$WT/.githooks" "$WT/.github/scripts"
+  cp "$REPO_ROOT/.githooks/pre-push" "$WT/.githooks/"
+  chmod +x "$WT/.githooks/pre-push"
+  printf 'echo "GIT_DIR=${GIT_DIR-}" >"%s"\ngit rev-parse --show-toplevel >>"%s"\n' "$TMP/wt-seen" "$TMP/wt-seen" >"$WT/.github/scripts/check-links.sh"
+  git -C "$WT" add -A
+  git -C "$WT" -c user.email=t@t -c user.name=t commit -qm t
+  git -C "$WT" remote add origin "$TMP/wt-remote.git"
+  git -C "$WT" config core.hooksPath .githooks
+  git -C "$WT" worktree add -q -b chore/x "$TMP/wt-copy"
+  git -C "$TMP/wt-copy" push -q origin chore/x >/dev/null 2>&1
+  check "push from a worktree → passes" 0 $?
+  grep -qx 'GIT_DIR=' "$TMP/wt-seen"; check "the pre-push doesn't pass GIT_DIR to the checks" 0 $?
+  grep -q '/wt-copy$' "$TMP/wt-seen"; check "and the checks look at the worktree, not the main folder" 0 $?
+fi
 
 # ── git-guardrails.sh ─────────────────────────────────────────────────────────
 if [ -f "$GIT_HOOK" ]; then
@@ -114,6 +183,16 @@ if [ -f "$GIT_HOOK" ]; then
   run_git_hook "$TMP/repo-main" "git pull origin develop"; check "pull of another branch on main → blocks" 2 $?
   run_git_hook "$TMP/repo-main" "git pull --ff-only origin develop"; check "pull --ff-only of another branch → allows" 0 $?
   run_git_hook "$TMP/repo-feat" "git pull origin develop"; check "pull of another branch on feat → allows" 0 $?
+
+  # `;` glued to a word: shlex kept it inside `--ff-only;` and the next command's
+  # arguments were judged as git's (`'.[].name'` as a branch to merge).
+  run_git_hook "$TMP/repo-main" "git pull --ff-only; echo hello"; check "pull; another command → allows" 0 $?
+  run_git_hook "$TMP/repo-main" "git pull --ff-only; gh api x --jq '.[].name'"; check "pull; gh with arguments → allows" 0 $?
+  # And `;` still separates to block: the second command is judged on its own.
+  run_git_hook "$TMP/repo-main" "echo hello; git push"; check "something; push from main → blocks" 2 $?
+  run_git_hook "$TMP/repo-main" "git status;git commit -m x"; check "status;commit without a space on main → blocks" 2 $?
+  # A `;` inside quotes is text, not a separator.
+  run_git_hook "$TMP/repo-feat" "git commit -m 'fix; git push --force origin main'"; check "a ; inside the message → allows" 0 $?
 
   # Deleting an already merged branch is Git Flow hygiene, not a state push: the state
   # you push from is not the destination of the push (friction 7 of a real start —
@@ -888,6 +967,12 @@ if [ -f "$CHECK_RELEASE" ]; then
   run_release rl-ok; check "cut, unpublished version → passes" 0 $?
 
   # The topmost version already has a tag: this merge would publish nothing.
+  #
+  # MIND WHAT THIS ONE TESTS: the test repo has no remote on GitHub, so the check
+  # can't ask about the release and **falls back to the tag**, the conservative
+  # answer. That's exactly the path to verify here — the one that showed that taking
+  # a failed `gh release view` as "not published" opens the door when there's no
+  # remote, no network or no permission.
   release_repo rl-tagged "$(printf "$CUT")" "v0.2.0"
   run_release rl-tagged; check "already published version → fails" 1 $?
 
@@ -899,6 +984,12 @@ if [ -f "$CHECK_RELEASE" ]; then
   release_repo rl-leftover \
     "$(printf '# Changelog\n\n## [Unreleased]\n\n### Added\n\n- Left out of the cut.\n\n## [0.2.0] - 2026-02-01\n\n### Added\n\n- Login with Google.\n')" ""
   run_release rl-leftover; check "Unreleased with entries → fails" 1 $?
+
+  # An Unreleased over 64 KB: with `printf | grep -q`, SIGPIPE turned the condition
+  # false and the check PASSED. This measures the case that failed open.
+  big="$(for i in $(seq 1 3000); do printf -- '- Entry number %s, with filler text for size.\n' "$i"; done)"
+  release_repo rl-big "$(printf '# Changelog\n\n## [Unreleased]\n\n### Added\n\n%s\n\n## [0.2.0] - 2026-02-01\n\n- Login.\n' "$big")" ""
+  run_release rl-big; check "Unreleased over 64 KB with entries → fails" 1 $?
 
   # A placeholder with no real date (a freshly instantiated template) is not a version.
   release_repo rl-placeholder \

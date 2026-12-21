@@ -61,6 +61,29 @@ raw = sys.stdin.read()
 # hook blocked it (its sibling secret-guardrails already handled the case). It skips
 # only up to the delimiter, not the rest of the script: a real command written AFTER
 # the heredoc is still analyzed.
+# A `;` glued to a word (`git pull --ff-only; gh api …`) does not come out as its own
+# token: shlex keeps it inside `--ff-only;`, and the arguments of the next command were
+# judged as if they belonged to git. With `&&` this did not happen because it goes
+# between spaces. The line is split on `;` outside quotes: a commit message with a
+# semicolon is still a single argument.
+def split_semicolons(line):
+    chunks, current, quote, escape = [], [], None, False
+    for c in line:
+        if escape:
+            current.append(c); escape = False; continue
+        if c == "\\" and quote != "\x27":
+            current.append(c); escape = True; continue
+        if quote:
+            if c == quote:
+                quote = None
+        elif c in "\x22\x27":
+            quote = c
+        elif c == ";":
+            chunks.append("".join(current)); current = []; continue
+        current.append(c)
+    chunks.append("".join(current))
+    return chunks
+
 def tokenize(text):
     pieces, until = [], None
     for n, line in enumerate(text.split("\n")):
@@ -69,7 +92,11 @@ def tokenize(text):
                 until = None
             continue
         try:
-            chunks = shlex.split(line)
+            chunks = []
+            for i, part in enumerate(split_semicolons(line)):
+                if i:
+                    chunks.append(";")
+                chunks.extend(shlex.split(part))
         except ValueError:
             return None
         if n:
