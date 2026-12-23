@@ -17,6 +17,12 @@ tooling, not its life (see `TEMPLATE-USAGE.md`).
   the `ask:[Bash]` in `settings.json`, removed in 2.0.0. Now it describes what is there
   and recommends keeping it.
 
+### Changed
+
+- **The agent asks before making changes.** `settings.json` sets the `default` mode:
+  without it, recent Claude Code versions start in `auto`, which does not consult you.
+  `docs/conventions/ai-agents.md` explains where and how to turn it off.
+
 ## [2.3.3] - 2026-12-23
 
 ### Fixed
