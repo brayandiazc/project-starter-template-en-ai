@@ -55,10 +55,11 @@ In existing projects, pre-fill the answers by reading the code.
   (install / dev / test / lint). In an existing project: READ it from the code, do not ask.
 - **Batch D · Capabilities:** API? authentication? i18n? SEO/public web? transactional
   emails? design system/UI? (Every "no" means deleting its convention.)
-- **Batch E · Permissions:** keep the ones in `.claude/settings.json` (recommended), or
-  extend in `.claude/settings.local.json` the read-only commands that run without asking?
-  Today a few `git` and `gh` queries run without asking, reading secrets is denied, and
-  the rest depends on each person's permission mode.
+- **Batch E · Permissions:** the template ships in the mode that **asks** before editing or
+  running anything that could change the project. Keep it (recommended, especially with
+  little experience), or extend in `.claude/settings.local.json` the read-only commands
+  that run without asking? Also say it can be changed later, and where:
+  `docs/conventions/ai-agents.md` → "Permissions: when the agent asks".
 
   The **three guardrails** (git, secrets and specs) ship **enabled**: they are only
   touched if the person expressly asks, and then it is written down in the Step 6 ADR.
