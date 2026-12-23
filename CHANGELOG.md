@@ -11,6 +11,13 @@ tooling, not its life (see `TEMPLATE-USAGE.md`).
 
 ## [Unreleased]
 
+### Changed
+
+- **The agent works only with this repository.** When instantiating, it could go to the
+  person's other repositories and bring back their brand, legal texts and stack. Now
+  `AGENTS.md` and `/instantiate` forbid it, and the skill leaves legal, design and
+  anything undecided as a pending base instead of settling it.
+
 ## [2.3.2] - 2026-12-21
 
 ### Fixed

@@ -99,6 +99,10 @@ Instructions for the AI coding agents working in this repository.
 - Never commit secrets or real `.env` values. See [`SECURITY.md`](SECURITY.md) and
   [`docs/conventions/secrets.md`](docs/conventions/secrets.md).
 - Never invent dependencies, files or APIs — verify they exist first.
+- Never search or copy anything from the person's other repositories, local or on GitHub
+  —brand, palette, legal texts, stack, decisions—, even if you have permission to read
+  them. Only if they ask for something specific, or to update from the `repo=` in
+  `.template-origin`. Whatever is missing gets asked or stays pending.
 - Never edit code on a `feat/*`/`fix/*` branch without its spec in `specs/`, nor create
   work branches off `main` — the hooks block those two rules.
 - Never bypass authorization checks or weaken security to make something work.

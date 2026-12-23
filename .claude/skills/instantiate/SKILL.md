@@ -18,6 +18,18 @@ Stop and warn if you are on the template's SOURCE REPO (not an instance):
 - In that case, ask explicitly whether the original template is really meant to be
   modified before continuing.
 
+### The template is a base, not a complete solution
+
+- **Work only with this repository and the person's answers.** Do not search their other
+  projects or suggest switching to another template: what is there belongs to another
+  product, with another brand and another owner.
+- **Legal:** section structure, with the content marked as pending. Do not write the
+  policies or copy them from another project.
+- **Design:** the tokens in `design/` are a neutral starting point. Leave them as they
+  are; the person chooses the identity, with `/identity` if they want proposals.
+- **Whatever nobody has decided** gets asked or stays pending. Do not settle it on
+  your own.
+
 ## Step 1 — Detect the context (new vs. existing)
 
 Without asking yet, inspect the repo to infer the context:
