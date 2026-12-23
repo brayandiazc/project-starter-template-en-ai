@@ -11,6 +11,15 @@ tooling, not its life (see `TEMPLATE-USAGE.md`).
 
 ## [Unreleased]
 
+## [2.3.3] - 2026-12-23
+
+### Fixed
+
+- **The agent works only with this repository.** When instantiating, it could go to the
+  person's other repositories and bring back their brand, legal texts and stack. Now
+  `AGENTS.md` and `/instantiate` forbid it, and the skill leaves legal, design and
+  anything undecided as a pending base instead of settling it.
+
 ## [2.3.2] - 2026-12-21
 
 ### Fixed
@@ -222,7 +231,8 @@ It is not reconstructed here: making it up would be worse than not having it.
 
 <!--
 Version comparison links:
-[Unreleased]: https://github.com/brayandiazc/project-starter-template-en-ai/compare/v2.3.2...HEAD
+[Unreleased]: https://github.com/brayandiazc/project-starter-template-en-ai/compare/v2.3.3...HEAD
+[2.3.3]: https://github.com/brayandiazc/project-starter-template-en-ai/compare/v2.3.2...v2.3.3
 [2.3.2]: https://github.com/brayandiazc/project-starter-template-en-ai/compare/v2.3.1...v2.3.2
 [2.3.1]: https://github.com/brayandiazc/project-starter-template-en-ai/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/brayandiazc/project-starter-template-en-ai/compare/v2.2.0...v2.3.0
