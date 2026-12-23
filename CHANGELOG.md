@@ -11,6 +11,12 @@ tooling, not its life (see `TEMPLATE-USAGE.md`).
 
 ## [Unreleased]
 
+### Fixed
+
+- **`/instantiate` offered to keep a permission that no longer exists.** It asked about
+  the `ask:[Bash]` in `settings.json`, removed in 2.0.0. Now it describes what is there
+  and recommends keeping it.
+
 ## [2.3.3] - 2026-12-23
 
 ### Fixed
