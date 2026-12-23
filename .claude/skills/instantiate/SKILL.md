@@ -55,9 +55,11 @@ In existing projects, pre-fill the answers by reading the code.
   (install / dev / test / lint). In an existing project: READ it from the code, do not ask.
 - **Batch D · Capabilities:** API? authentication? i18n? SEO/public web? transactional
   emails? design system/UI? (Every "no" means deleting its convention.)
-- **Batch E · Permissions:** keep the conservative `ask:[Bash]` in
-  `.claude/settings.json`, or create `.claude/settings.local.json` with a read-only
-  allowlist?
+- **Batch E · Permissions:** the template ships in the mode that **asks** before editing or
+  running anything that could change the project. Keep it (recommended, especially with
+  little experience), or extend in `.claude/settings.local.json` the read-only commands
+  that run without asking? Also say it can be changed later, and where:
+  `docs/conventions/ai-agents.md` → "Permissions: when the agent asks".
 
   The **three guardrails** (git, secrets and specs) ship **enabled**: they are only
   touched if the person expressly asks, and then it is written down in the Step 6 ADR.
@@ -94,10 +96,10 @@ date=<YYYY-MM-DD of today>
 
 ## Step 4 — Apply the permissions decision (Batch E)
 
-If "automatic" was chosen, create `.claude/settings.local.json` with an allowlist of
+If "extend" was chosen, create `.claude/settings.local.json` with an allowlist of
 read-only commands (`ls, cat, head, tail, wc, grep, rg, find, tree, sort, uniq, echo,
 pwd, which`, and `git status/log/diff/branch/show/remote`). Verify that
-`.claude/settings.local.json` is in `.gitignore`. If "conservative" was chosen, do not
+`.claude/settings.local.json` is in `.gitignore`. If "keep" was chosen, do not
 touch permissions at all.
 
 ## Step 5 — Cleanup by type (TEMPLATE-USAGE.md §7 rule)

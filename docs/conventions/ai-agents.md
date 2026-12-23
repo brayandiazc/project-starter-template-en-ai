@@ -248,6 +248,30 @@ of them:
 Each of these, with its credential and its owner, is recorded in
 [`../architecture/stack.md`](../architecture/stack.md) → "Active services".
 
+## Permissions: when the agent asks
+
+Claude Code **asks before editing files or running commands that could change
+something**. `"defaultMode": "default"` in `.claude/settings.json` sets it; without that
+line, recent versions start in `auto` mode, which decides without consulting you. Reading
+files and checking git status need no permission.
+
+If you are starting out, leave it like this: read what it is about to do and, if you do
+not understand it, ask before accepting. When it gets in the way, reduce the questions
+from less to more:
+
+| I want it not to ask…    | How                                                                                                   |
+| ------------------------ | ----------------------------------------------------------------------------------------------------- |
+| About a specific command | In the prompt, pick the option not to ask again. Review and remove it with `/permissions`             |
+| During this session      | Press `Shift+Tab` until the mode you want. The next session asks again                                |
+| When editing, only me    | Put `{"permissions": {"defaultMode": "acceptEdits"}}` in `.claude/settings.local.json`, not versioned |
+| Anyone, project-wide     | Delete the `defaultMode` line from `.claude/settings.json`: each person uses their own mode           |
+
+- **Avoid `bypassPermissions`**: it skips almost every question and only makes sense on an
+  isolated machine with nothing to lose.
+- Reading secrets stays denied and the guardrails below stay active in every mode.
+- The VS Code extension does not read this line on startup: there the mode is chosen in
+  the indicator below the text box.
+
 ## Deterministic guardrails (enabled by default)
 
 The rules in [`AGENTS.md`](../../AGENTS.md) tell the agent what it **should** do, but they
